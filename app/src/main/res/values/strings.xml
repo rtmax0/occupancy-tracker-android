@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Occupancy Tracker</string>
+    <string name="notification_channel_name">采集服务</string>
+    <string name="notification_title">在场人数采集运行中</string>
+    <string name="notification_text">正在本地识别并定时上报，点击查看运行状态</string>
+</resources>

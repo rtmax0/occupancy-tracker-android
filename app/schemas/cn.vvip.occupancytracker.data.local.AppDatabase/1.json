@@ -1,0 +1,136 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "efadf47ef052a24df246aba146d97ee7",
+    "entities": [
+      {
+        "tableName": "minute_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`record_id` TEXT NOT NULL, `server_url` TEXT NOT NULL, `connection_id` TEXT NOT NULL, `camera_id` TEXT NOT NULL, `minute_start_epoch_s` INTEGER NOT NULL, `seconds_json` TEXT NOT NULL, `synthetic` INTEGER NOT NULL, `detector_backend` TEXT NOT NULL, `created_at_ms` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, `state` TEXT NOT NULL, `retry_count` INTEGER NOT NULL, `last_attempt_at_ms` INTEGER, `last_success_at_ms` INTEGER, `last_error` TEXT, PRIMARY KEY(`record_id`))",
+        "fields": [
+          {
+            "fieldPath": "recordId",
+            "columnName": "record_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverUrl",
+            "columnName": "server_url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "connectionId",
+            "columnName": "connection_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cameraId",
+            "columnName": "camera_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minuteStartEpochSecond",
+            "columnName": "minute_start_epoch_s",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "secondsJson",
+            "columnName": "seconds_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "synthetic",
+            "columnName": "synthetic",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detectorBackend",
+            "columnName": "detector_backend",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retryCount",
+            "columnName": "retry_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAttemptAtMs",
+            "columnName": "last_attempt_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastSuccessAtMs",
+            "columnName": "last_success_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "last_error",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "record_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_minute_records_server_url_connection_id_camera_id_minute_start_epoch_s",
+            "unique": true,
+            "columnNames": [
+              "server_url",
+              "connection_id",
+              "camera_id",
+              "minute_start_epoch_s"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_minute_records_server_url_connection_id_camera_id_minute_start_epoch_s` ON `${TABLE_NAME}` (`server_url`, `connection_id`, `camera_id`, `minute_start_epoch_s`)"
+          },
+          {
+            "name": "index_minute_records_state_minute_start_epoch_s",
+            "unique": false,
+            "columnNames": [
+              "state",
+              "minute_start_epoch_s"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_minute_records_state_minute_start_epoch_s` ON `${TABLE_NAME}` (`state`, `minute_start_epoch_s`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'efadf47ef052a24df246aba146d97ee7')"
+    ]
+  }
+}
