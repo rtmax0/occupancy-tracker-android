@@ -1,0 +1,18 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.kotlin/
+.cxx/
+captures/
+*.keystore
+*.jks
+
+# 模型与厂商运行库通过 scripts/ 下脚本获取，不提交到仓库
+app/src/main/assets/models/*
+!app/src/main/assets/models/README.md
+app/src/main/jniLibs/
+app/src/main/cpp/third_party/
+app/src/test/resources/samples/
