@@ -9,6 +9,7 @@ import cn.vvip.occupancytracker.camera.CameraError
 import cn.vvip.occupancytracker.camera.CameraSource
 import cn.vvip.occupancytracker.camera.CameraStatus
 import cn.vvip.occupancytracker.camera.FrameSink
+import cn.vvip.occupancytracker.camera.isapi.IsapiStreamTuner
 import cn.vvip.occupancytracker.data.settings.SettingsRepository
 import cn.vvip.occupancytracker.diagnostics.AppLog
 import cn.vvip.occupancytracker.diagnostics.DeviceInfo
@@ -85,6 +86,7 @@ class TrackingEngine(
     private val cameraSource: CameraSource,
     private val detectorLoader: () -> DetectorLoadResult,
     private val tuning: TrackingTuning = TrackingTuning.DEFAULT,
+    private val streamTuner: IsapiStreamTuner? = null,
 ) {
     private val _state = MutableStateFlow(TrackerState())
     val state: StateFlow<TrackerState> = _state.asStateFlow()
@@ -247,10 +249,26 @@ class TrackingEngine(
                     frameSlot?.clear()
                     sampler.reset()
                     previewHub.clear()
-                    if (desired == null) cameraSource.stop() else cameraSource.start(desired, frameSink)
+                    if (desired == null) {
+                        cameraSource.stop()
+                    } else {
+                        alignCameraStream(desired)
+                        cameraSource.start(desired, frameSink)
+                    }
                     appliedKey.value = desired?.connectionKey()
                 }
             }
+    }
+
+    /** 取流前把摄像头码流调整到识别需要的分辨率与帧率；失败只记录日志，按摄像头现有码流继续。 */
+    private fun alignCameraStream(config: CameraConfig) {
+        val tuner = streamTuner ?: return
+        try {
+            val outcome = tuner.tune(config, tuning.streamWidth, tuning.streamHeight, tuning.inferenceSamplesPerSecond)
+            AppLog.i("摄像头" + outcome.summary)
+        } catch (e: java.io.IOException) {
+            AppLog.i("摄像头码流自动适配未生效：${e.message ?: e.javaClass.simpleName}")
+        }
     }
 
     /** 决定是否需要重建连接的字段：名称等展示信息变化不会打断取流。 */
@@ -290,7 +308,7 @@ class TrackingEngine(
         }
         AppLog.i("推理后端：${detector.backend.label}")
         _state.update { it.copy(detector = DetectorState(DetectorStatus.READY, detector.backend, npuNote = result.npuNote)) }
-        val slot = LatestFrameSlot(detector.inputSize)
+        val slot = LatestFrameSlot(detector.inputWidth, detector.inputHeight)
         detectorRunning = true
         detectorThread = thread(name = "person-detector", isDaemon = true) { runDetector(detector, slot) }
         frameSlot = slot
