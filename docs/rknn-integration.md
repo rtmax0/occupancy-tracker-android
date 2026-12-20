@@ -3,7 +3,9 @@
 ## 现状
 
 - JNI 层（`app/src/main/cpp/rknn_jni.cpp`）和 `RknnPersonDetector` 已实现，arm64-v8a / armeabi-v7a 可以链接 `librknnrt.so` 编译通过。
-- **没有在 RK3568 实机上运行过**，也没有可用的 `.rknn` 模型文件（转换需要 rknn-toolkit2 和 x86 Linux 环境）。因此 NPU 路径目前是“已编码、未验证”。
+- 2026-12-20 在 `rk3568_r` 盒子（Android 11，rknpu 驱动 0.7.2）上用独立基准程序实测：rknn-toolkit2 / `librknnrt.so` **v2.5.0** 可正常初始化并推理，9 个输出的结构与应用后处理一致；640×640 单帧约 **48.5 ms**（含取回 float 输出，与应用内 CPU 推理并行运行时测得）；样例图片 `bus.jpg` 在默认阈值 0.35 下检出 3 人，框位置正常。
+- **应用内端到端（JNI 封装、真实码流、诊断页显示 `RKNN NPU`、长时间稳定性）尚未验证**，下文“实机验证清单”仍需逐项确认。
+- 盒子系统自带的 `/vendor/lib64/librknnrt.so` 是 1.3.0，不能加载 v2.5.0 转换的模型；应用使用 APK 内打包的运行库。
 - 没有 NPU 或模型时，应用自动回退到 ONNX Runtime CPU，并在诊断页的“NPU 状态”里写明原因（例如“缺少模型文件 yolov8n_rk3568.rknn”）。不会显示虚假的 NPU 运行状态。
 
 后端选择顺序（`DetectorFactory`）：RKNN NPU → ONNX Runtime CPU → 不可用。模拟检测器只在 debug 且构建时显式开启才参与，且其数据不上报。
@@ -12,26 +14,26 @@
 
 ```bash
 scripts/fetch-rknn-runtime.sh
-# 可用 RKNN_TOOLKIT2_REF=<tag> 固定版本
+# 默认 v2.5.0；可用 RKNN_TOOLKIT2_REF=<tag> 改版本
 ```
 
-脚本把 `rknn_api.h` 放到 `app/src/main/cpp/third_party/rknn/include/`，把 `librknnrt.so` 放到 `app/src/main/jniLibs/<abi>/`。两者缺失时原生库按桩实现编译，应用照常构建。
+脚本把 `rknn_api.h` 放到 `app/src/main/cpp/third_party/rknn/include/`，把 `librknnrt.so` 放到 `app/src/main/jniLibs/<abi>/`。两者缺失时原生库按桩实现编译，应用照常构建。运行库是否存在由 Gradle 传给 CMake，后补运行库后直接重新构建即可。
 
 注意：`librknnrt.so` 的版本要与设备固件里的 NPU 驱动（rknpu）版本匹配，也要与转换模型所用的 rknn-toolkit2 版本匹配。版本不匹配是最常见的初始化失败原因。
 
 ## 2. 转换模型
 
-在 x86_64 Linux 上使用 rknn-toolkit2 和 rknn_model_zoo 的 YOLOv8 示例：
-
 ```bash
-# 使用 scripts/fetch-models.sh 下载的同一个 ONNX（rknn_model_zoo 导出格式，9 个输出）
-cd rknn_model_zoo/examples/yolov8/python
-python convert.py /path/to/yolov8n.onnx rk3568 i8 yolov8n_rk3568.rknn
+scripts/convert-rknn-model.sh                      # 用 rknn_model_zoo 的 COCO 子集校准
+scripts/convert-rknn-model.sh /path/to/calib-jpgs  # 用自备图片校准
 ```
+
+脚本在 Docker 的 `linux/amd64` 容器里安装 rknn-toolkit2 并转换 `scripts/fetch-models.sh` 下载的同一个 ONNX，输出到 `app/src/main/assets/models/yolov8n_rk3568.rknn`（即下文的放置方式 A）。仓库已带一份用 v2.5.0 和 COCO 子集校准转换好的模型，只有更换校准集或版本时才需要重新转换。Apple Silicon 上同样可用（走仿真，约数分钟）。aarch64 版 wheel 只能在 Rockchip 开发板上构建模型，不能用于转换。
 
 要求：
 
-- 目标平台 `rk3568`，INT8 量化（`i8`）。量化校准图片建议替换为实际安装场景的画面。
+- 目标平台 `rk3568`，INT8 量化。量化校准图片建议替换为实际安装场景的画面。
+- 转换工具与运行库版本一致（`RKNN_TOOLKIT2_REF`，两个脚本默认相同）。
 - 必须使用 rknn_model_zoo 的导出方式（3 个分支 × box[64] / cls[80] / score_sum[1]，共 9 个输出，输入 640×640 RGB）。应用的后处理按这个结构解码；Ultralytics 原生导出的单输出模型不兼容。
 - 输出文件名必须是 `yolov8n_rk3568.rknn`。
 
@@ -55,8 +57,8 @@ adb push yolov8n_rk3568.rknn /sdcard/Android/data/cn.vvip.occupancytracker/files
 | --- | --- |
 | 诊断页“推理后端” | `RKNN NPU` |
 | 诊断页“NPU 状态” | 已启用 |
-| 推理帧率 | ≥ 5 fps（目标采样率） |
-| 识别耗时 | 记录实际值（预期几十毫秒量级，待实测） |
+| 推理帧率 | ≥ 6 fps（采样上限 8 次/秒，同时受码流帧率限制） |
+| 识别耗时 | 记录实际值（独立基准程序为 48.5 ms，应用内待实测） |
 | 检测框 | 与画面中的人对齐，无整体偏移或镜像 |
 | 同一画面对比 CPU 路径 | 人数基本一致（INT8 量化可能有个别差异） |
 | 连续运行 24 小时 | 无崩溃、无内存增长、帧率稳定 |
@@ -69,6 +71,6 @@ adb push yolov8n_rk3568.rknn /sdcard/Android/data/cn.vvip.occupancytracker/files
 
 ## 尚需实机确认的假设
 
-- 输入以 RGB888 uint8、640×640 letterbox 传入，由运行库完成归一化与量化。
-- 输出以 float 取回（`want_float`），反量化由运行库完成。
+- 输入以 RGB888 uint8、640×640 letterbox 传入，由运行库完成归一化与量化（独立基准程序已确认，应用内待确认）。
+- 输出以 float 取回（`want_float`），反量化由运行库完成（同上）。
 - RK3568 的 NPU 只有一个核心，未设置核心掩码。

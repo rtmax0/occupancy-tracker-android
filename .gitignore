@@ -13,6 +13,8 @@ captures/
 # 模型与厂商运行库通过 scripts/ 下脚本获取，不提交到仓库
 app/src/main/assets/models/*
 !app/src/main/assets/models/README.md
+# RKNN 模型为一次性转换产物（scripts/convert-rknn-model.sh），直接入库
+!app/src/main/assets/models/yolov8n_rk3568.rknn
 app/src/main/jniLibs/
 app/sadp-sdk/
 app/src/main/cpp/third_party/

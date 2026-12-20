@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-REF="${RKNN_TOOLKIT2_REF:-master}"
+# 默认固定到在 rk3568_r 盒子（rknpu 驱动 0.7.2）上实测过的版本；模型须用同版本 rknn-toolkit2 转换。
+REF="${RKNN_TOOLKIT2_REF:-v2.5.0}"
 BASE="https://raw.githubusercontent.com/airockchip/rknn-toolkit2/$REF/rknpu2/runtime/Android/librknn_api"
 INC_DIR=app/src/main/cpp/third_party/rknn/include
 LIB_DIR=app/src/main/jniLibs

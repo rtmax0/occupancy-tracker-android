@@ -13,6 +13,9 @@ target_link_libraries(occupancy_frames log jnigraphics)
 set(RKNN_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/rknn/include)
 set(RKNN_RUNTIME_LIB ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/librknnrt.so)
 
+# OCCUPANCY_RKNN_RUNTIME_FETCHED 由 Gradle 传入，仅用于在运行库后补时触发重新配置。
+message(STATUS "Gradle 检测到的 RKNN runtime：${OCCUPANCY_RKNN_RUNTIME_FETCHED}")
+
 add_library(occupancy_rknn SHARED rknn_jni.cpp)
 target_link_libraries(occupancy_rknn log)
 

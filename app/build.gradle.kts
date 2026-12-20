@@ -37,6 +37,10 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
+                // CMake 只在配置阶段检查 RKNN 运行库是否存在；把检查结果作为参数传入，
+                // 运行库后补时才会重新配置，否则 occupancy_rknn 会沿用旧的桩实现。
+                arguments += "-DOCCUPANCY_RKNN_RUNTIME_FETCHED=" +
+                    file("src/main/jniLibs/arm64-v8a/librknnrt.so").isFile
             }
         }
     }

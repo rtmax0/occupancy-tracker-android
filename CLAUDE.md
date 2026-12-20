@@ -14,6 +14,7 @@ scripts/fetch-models.sh                # 首次：下载 ONNX 模型和测试图
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleDebug
 python3 tools/mock-upstream/mock_upstream.py   # 本地 mock 上游
+./dev.sh help                          # 上述命令的统一入口，另有 deploy（构建并安装到 adb 设备）
 ```
 
 ## 不可破坏的语义
@@ -40,10 +41,10 @@ python3 tools/mock-upstream/mock_upstream.py   # 本地 mock 上游
 
 - 标识符用英文；注释、文档、测试名用中文。
 - 第一版只支持一台摄像头，不要提前做多路抽象。
-- 模型文件、`librknnrt.so`、测试样例图片都由脚本下载并被 `.gitignore` 忽略，不要提交。
+- ONNX 模型、`librknnrt.so`、测试样例图片都由脚本下载并被 `.gitignore` 忽略，不要提交。例外：`yolov8n_rk3568.rknn` 是一次性转换产物，已入库；重新转换后需与 `librknnrt.so` 版本保持一致。
 - UI 以 1920×1080 为设计画布（`TvCanvas`），所有可操作控件必须能用遥控器方向键到达并有清晰焦点样式；改 UI 后跑 `ui/` 下的测试。
 - Robolectric 测试里涉及 IO 线程切回主线程的等待，参考 `ConfigScreensTest.awaitCondition`。
 
 ## 未验证的部分
 
-RK3568 实机、RKNN NPU 推理、海康真机码流、厂商系统上的开机自启与保活都没有实机验证过，修改这些路径时不要假设它们已经工作。清单见 `docs/acceptance-criteria.md`。
+RKNN NPU 推理只用独立基准程序在 RK3568 盒子上验证过运行库与模型，应用内端到端没有验证；RK3568 硬解、海康真机码流、厂商系统上的开机自启与保活只做过短时实测，没有长稳验证。修改这些路径时不要假设它们已经工作。清单见 `docs/acceptance-criteria.md`。

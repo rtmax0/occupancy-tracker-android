@@ -91,7 +91,7 @@ data class TrackingTuning(
     /** NMS IoU 阈值。 */
     val nmsThreshold: Float = 0.45f,
     /** 推理采样频率（次/秒）。 */
-    val inferenceSamplesPerSecond: Int = 5,
+    val inferenceSamplesPerSecond: Int = 8,
     /** 有效帧过期时间：超过该时长没有新的有效识别结果时，当前人数显示为 “--”。 */
     val resultExpiryMs: Long = 3_000,
     /** 推理开始前帧已等待超过该时长则丢弃，避免处理过期画面。 */
