@@ -42,12 +42,13 @@ class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : Person
 
     init {
         if (!RknnNative.supported) throw DetectorException(RknnNative.loadError ?: "当前构建未集成 RKNN runtime")
-        handle = RknnNative.nativeInit(modelBytes)
-        if (handle <= 0) {
-            val code = handle
+        // 句柄是原生指针：arm64 上堆指针带标记位，转成 Long 可能为负数，失败只能按错误码区间判断。
+        val initResult = RknnNative.nativeInit(modelBytes)
+        if (initResult in INIT_ERROR_CODES) {
             handle = 0
-            throw DetectorException("RKNN 模型初始化失败（错误码 $code），请确认设备 NPU 驱动与模型的目标平台")
+            throw DetectorException("RKNN 模型初始化失败（错误码 $initResult），请确认设备 NPU 驱动与模型的目标平台")
         }
+        handle = initResult
         try {
             val info = RknnNative.nativeDescribe(handle) ?: throw DetectorException("无法查询 RKNN 模型输入输出")
             val inputNhwc = info[0] == FMT_NHWC
@@ -86,7 +87,7 @@ class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : Person
     }
 
     override fun close() {
-        if (handle > 0) {
+        if (handle != 0L) {
             RknnNative.nativeRelease(handle)
             handle = 0
         }
@@ -97,6 +98,8 @@ class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : Person
         const val MODEL_FILE = "yolov8n_rk3568.rknn"
         const val MODEL_ASSET = "models/$MODEL_FILE"
         private const val FMT_NHWC = 1
+        /** nativeInit 的失败返回值：RKNN 错误码（小的负数）、-1000（未集成）或 0。 */
+        private val INIT_ERROR_CODES = -1000L..0L
 
         fun nhwcToNchw(src: FloatArray, h: Int, w: Int, c: Int): FloatArray {
             val out = FloatArray(h * w * c)

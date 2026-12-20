@@ -34,7 +34,7 @@ Java_cn_vvip_occupancytracker_inference_RknnNative_nativeIsSupported(JNIEnv *, j
 #endif
 }
 
-// 初始化模型。成功返回会话句柄（>0）；失败返回负的 RKNN 错误码（或 -1000 表示未集成）。
+// 初始化模型。成功返回会话句柄（原生指针，带标记位时为负数）；失败返回负的 RKNN 错误码（或 -1000 表示未集成）。
 JNIEXPORT jlong JNICALL
 Java_cn_vvip_occupancytracker_inference_RknnNative_nativeInit(JNIEnv *env, jobject, jbyteArray model) {
 #ifdef OCCUPANCY_HAS_RKNN
