@@ -11,11 +11,12 @@ import java.nio.ByteBuffer
 interface PersonDetector : Closeable {
     val backend: DetectorBackend
 
-    /** 模型输入边长（像素）。 */
-    val inputSize: Int
+    /** 模型输入宽高（像素）。 */
+    val inputWidth: Int
+    val inputHeight: Int
 
     /**
-     * @param rgb 直接缓冲，inputSize×inputSize×3，RGB888，已按 [letterbox] 缩放填充。
+     * @param rgb 直接缓冲，inputWidth×inputHeight×3，RGB888，已按 [letterbox] 缩放填充。
      * @return 画面中的人体框，坐标为相对原始画面的归一化值。
      */
     fun detect(rgb: ByteBuffer, letterbox: Letterbox): List<Detection>

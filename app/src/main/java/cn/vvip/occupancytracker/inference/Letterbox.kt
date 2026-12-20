@@ -7,13 +7,17 @@ package cn.vvip.occupancytracker.inference
 data class Letterbox(
     val srcWidth: Int,
     val srcHeight: Int,
-    val dstSize: Int,
+    val dstWidth: Int,
+    val dstHeight: Int,
 ) {
-    val scale: Float = minOf(dstSize.toFloat() / srcWidth, dstSize.toFloat() / srcHeight)
-    val scaledWidth: Int = (srcWidth * scale).toInt().coerceIn(1, dstSize)
-    val scaledHeight: Int = (srcHeight * scale).toInt().coerceIn(1, dstSize)
-    val padX: Int = (dstSize - scaledWidth) / 2
-    val padY: Int = (dstSize - scaledHeight) / 2
+    /** 正方形模型输入。 */
+    constructor(srcWidth: Int, srcHeight: Int, dstSize: Int) : this(srcWidth, srcHeight, dstSize, dstSize)
+
+    val scale: Float = minOf(dstWidth.toFloat() / srcWidth, dstHeight.toFloat() / srcHeight)
+    val scaledWidth: Int = (srcWidth * scale).toInt().coerceIn(1, dstWidth)
+    val scaledHeight: Int = (srcHeight * scale).toInt().coerceIn(1, dstHeight)
+    val padX: Int = (dstWidth - scaledWidth) / 2
+    val padY: Int = (dstHeight - scaledHeight) / 2
 
     /** 模型输入坐标 → 原始画面归一化坐标（0..1）。 */
     fun toSourceNormalizedX(x: Float): Float = ((x - padX) / scaledWidth).coerceIn(0f, 1f)

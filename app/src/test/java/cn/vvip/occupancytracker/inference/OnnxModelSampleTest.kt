@@ -45,9 +45,9 @@ class OnnxModelSampleTest {
                     val outputs = (0 until result.size()).map { i -> OnnxOutputs.toTensor(result.get(i) as OnnxTensor) }
                     val tuning = TrackingTuning.DEFAULT
                     // 0.25 为 rknn_model_zoo 参考结果使用的阈值：4 人（含画面左缘得分约 0.31 的半身）。
-                    val reference = YoloPostProcessor(size, 0.25f, tuning.nmsThreshold).process(outputs, letterbox)
+                    val reference = YoloPostProcessor(size, size, 0.25f, tuning.nmsThreshold).process(outputs, letterbox)
                     assertEquals("阈值 0.25 时应与官方参考结果一致（4 人）：$reference", 4, reference.size)
-                    YoloPostProcessor(size, tuning.confidenceThreshold, tuning.nmsThreshold).process(outputs, letterbox)
+                    YoloPostProcessor(size, size, tuning.confidenceThreshold, tuning.nmsThreshold).process(outputs, letterbox)
                 }
             }
         }

@@ -20,7 +20,8 @@ class OutputTensor(val channels: Int, val height: Int, val width: Int, val data:
  * 只保留 person 类别（下标 0）。
  */
 class YoloPostProcessor(
-    private val inputSize: Int = 640,
+    private val inputWidth: Int,
+    private val inputHeight: Int,
     private val confidenceThreshold: Float,
     private val nmsThreshold: Float,
     private val personClassIndex: Int = 0,
@@ -53,7 +54,8 @@ class YoloPostProcessor(
         val h = box.height
         val w = box.width
         val area = h * w
-        val stride = inputSize.toFloat() / h
+        val strideX = inputWidth.toFloat() / w
+        val strideY = inputHeight.toFloat() / h
         val clsOffset = personClassIndex * area
         val dist = FloatArray(4)
         for (i in 0 until area) {
@@ -79,10 +81,10 @@ class YoloPostProcessor(
             val cy = (i / w) + 0.5f
             out.add(
                 Box(
-                    x1 = (cx - dist[0]) * stride,
-                    y1 = (cy - dist[1]) * stride,
-                    x2 = (cx + dist[2]) * stride,
-                    y2 = (cy + dist[3]) * stride,
+                    x1 = (cx - dist[0]) * strideX,
+                    y1 = (cy - dist[1]) * strideY,
+                    x2 = (cx + dist[2]) * strideX,
+                    y2 = (cy + dist[3]) * strideY,
                     score = score,
                 ),
             )

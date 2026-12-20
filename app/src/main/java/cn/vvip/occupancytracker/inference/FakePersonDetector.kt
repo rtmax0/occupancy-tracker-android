@@ -9,10 +9,12 @@ import java.nio.ByteBuffer
  * 其后端被标记为 synthetic，产生的统计数据会被标记并永不上报，界面也会明确显示为“模拟检测”。
  */
 class FakePersonDetector(
-    override val inputSize: Int = 640,
+    inputSize: Int = 640,
     private val counts: () -> Int = defaultPattern(),
 ) : PersonDetector {
     override val backend = DetectorBackend.FAKE
+    override val inputWidth = inputSize
+    override val inputHeight = inputSize
 
     override fun detect(rgb: ByteBuffer, letterbox: Letterbox): List<Detection> {
         val count = counts().coerceIn(0, 8)

@@ -87,12 +87,12 @@ void convertScaled(const YuvSource &src, uint8_t *dst, int dstStride, int dstWid
 
 extern "C" {
 
-// 输出 dstSize×dstSize 的 RGB888：画面等比缩放到 scaledW×scaledH，居中放置，其余区域填充灰色 114。
+// 输出 dstWidth×dstHeight 的 RGB888：画面等比缩放到 scaledW×scaledH，居中放置，其余区域填充灰色 114。
 JNIEXPORT jboolean JNICALL
 Java_cn_vvip_occupancytracker_inference_FrameConverter_nativeToRgbLetterbox(
         JNIEnv *env, jobject, jobject yBuf, jobject uBuf, jobject vBuf, jint yRowStride, jint uvRowStride,
-        jint uvPixelStride, jint cropLeft, jint cropTop, jint width, jint height, jobject dstBuf, jint dstSize,
-        jint scaledW, jint scaledH, jint padX, jint padY) {
+        jint uvPixelStride, jint cropLeft, jint cropTop, jint width, jint height, jobject dstBuf, jint dstWidth,
+        jint dstHeight, jint scaledW, jint scaledH, jint padX, jint padY) {
     YuvSource src;
     if (!loadSource(env, yBuf, uBuf, vBuf, yRowStride, uvRowStride, uvPixelStride, cropLeft, cropTop, width, height,
                     &src)) {
@@ -100,12 +100,15 @@ Java_cn_vvip_occupancytracker_inference_FrameConverter_nativeToRgbLetterbox(
     }
     auto *dst = static_cast<uint8_t *>(env->GetDirectBufferAddress(dstBuf));
     const jlong dstCap = env->GetDirectBufferCapacity(dstBuf);
-    if (!dst || dstSize <= 0 || dstCap < static_cast<jlong>(dstSize) * dstSize * 3) return JNI_FALSE;
-    if (scaledW <= 0 || scaledH <= 0 || padX < 0 || padY < 0 || padX + scaledW > dstSize || padY + scaledH > dstSize) {
+    if (!dst || dstWidth <= 0 || dstHeight <= 0 || dstCap < static_cast<jlong>(dstWidth) * dstHeight * 3) {
         return JNI_FALSE;
     }
-    memset(dst, 114, static_cast<size_t>(dstSize) * dstSize * 3);
-    const int stride = dstSize * 3;
+    if (scaledW <= 0 || scaledH <= 0 || padX < 0 || padY < 0 || padX + scaledW > dstWidth ||
+        padY + scaledH > dstHeight) {
+        return JNI_FALSE;
+    }
+    memset(dst, 114, static_cast<size_t>(dstWidth) * dstHeight * 3);
+    const int stride = dstWidth * 3;
     convertScaled(src, dst + static_cast<size_t>(padY) * stride + static_cast<size_t>(padX) * 3, stride, scaledW,
                   scaledH, 3);
     return JNI_TRUE;

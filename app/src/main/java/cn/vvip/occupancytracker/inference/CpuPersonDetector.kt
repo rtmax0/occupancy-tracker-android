@@ -21,7 +21,8 @@ class CpuPersonDetector(
     threads: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 3),
 ) : PersonDetector {
     override val backend = DetectorBackend.ONNX_CPU
-    override val inputSize = INPUT_SIZE
+    override val inputWidth = INPUT_SIZE
+    override val inputHeight = INPUT_SIZE
 
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession
@@ -32,7 +33,7 @@ class CpuPersonDetector(
     private val inputBuffer: FloatBuffer =
         ByteBuffer.allocateDirect(area * 3 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val shape = longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
-    private val postProcessor = YoloPostProcessor(INPUT_SIZE, tuning.confidenceThreshold, tuning.nmsThreshold)
+    private val postProcessor = YoloPostProcessor(INPUT_SIZE, INPUT_SIZE, tuning.confidenceThreshold, tuning.nmsThreshold)
 
     init {
         val options = OrtSession.SessionOptions()

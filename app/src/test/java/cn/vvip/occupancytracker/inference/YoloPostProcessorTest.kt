@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YoloPostProcessorTest {
-    private val processor = YoloPostProcessor(inputSize = 640, confidenceThreshold = 0.35f, nmsThreshold = 0.45f)
+    private val processor = YoloPostProcessor(inputWidth = 640, inputHeight = 640, confidenceThreshold = 0.35f, nmsThreshold = 0.45f)
 
     /** 构造一个 20×20 分支（步长 32）：在指定网格放置一个各边距离为 [dist] 个步长的目标。 */
     private fun branch(cells: List<Triple<Int, Int, Float>>, dist: Int = 2, classIndex: Int = 0): List<OutputTensor> {

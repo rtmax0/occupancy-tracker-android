@@ -14,7 +14,7 @@ object FrameConverter {
         false
     }
 
-    /** 把一帧按 [letterbox] 写入 [dst]（直接缓冲，dstSize×dstSize×3，RGB888）。 */
+    /** 把一帧按 [letterbox] 写入 [dst]（直接缓冲，dstWidth×dstHeight×3，RGB888）。 */
     fun toRgbLetterbox(frame: VideoFrame, letterbox: Letterbox, dst: ByteBuffer): Boolean {
         if (!available) return false
         val image = frame.image
@@ -24,7 +24,7 @@ object FrameConverter {
             planes[0].buffer, planes[1].buffer, planes[2].buffer,
             planes[0].rowStride, planes[1].rowStride, planes[1].pixelStride,
             crop.left, crop.top, crop.width(), crop.height(),
-            dst, letterbox.dstSize, letterbox.scaledWidth, letterbox.scaledHeight, letterbox.padX, letterbox.padY,
+            dst, letterbox.dstWidth, letterbox.dstHeight, letterbox.scaledWidth, letterbox.scaledHeight, letterbox.padX, letterbox.padY,
         )
     }
 
@@ -44,7 +44,7 @@ object FrameConverter {
     private external fun nativeToRgbLetterbox(
         y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, yRowStride: Int, uvRowStride: Int, uvPixelStride: Int,
         cropLeft: Int, cropTop: Int, width: Int, height: Int,
-        dst: ByteBuffer, dstSize: Int, scaledW: Int, scaledH: Int, padX: Int, padY: Int,
+        dst: ByteBuffer, dstWidth: Int, dstHeight: Int, scaledW: Int, scaledH: Int, padX: Int, padY: Int,
     ): Boolean
 
     private external fun nativeToBitmap(

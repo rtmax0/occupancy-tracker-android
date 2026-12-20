@@ -31,7 +31,8 @@ object RknnNative {
  */
 class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : PersonDetector {
     override val backend = DetectorBackend.RKNN_NPU
-    override val inputSize: Int
+    override val inputWidth: Int
+    override val inputHeight: Int
 
     private var handle: Long
     private val outputMeta: List<OutputMeta>
@@ -53,7 +54,8 @@ class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : Person
             val info = RknnNative.nativeDescribe(handle) ?: throw DetectorException("无法查询 RKNN 模型输入输出")
             val inputNhwc = info[0] == FMT_NHWC
             // 输入维度：NHWC 为 [1,H,W,C]，NCHW 为 [1,C,H,W]
-            inputSize = if (inputNhwc) info[2] else info[3]
+            inputHeight = if (inputNhwc) info[2] else info[3]
+            inputWidth = if (inputNhwc) info[3] else info[4]
             val count = info[5]
             val metas = ArrayList<OutputMeta>(count)
             val arrays = ArrayList<FloatArray>(count)
@@ -65,7 +67,7 @@ class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : Person
             }
             outputMeta = metas
             outputArrays = arrays.toTypedArray()
-            postProcessor = YoloPostProcessor(inputSize, tuning.confidenceThreshold, tuning.nmsThreshold)
+            postProcessor = YoloPostProcessor(inputWidth, inputHeight, tuning.confidenceThreshold, tuning.nmsThreshold)
         } catch (e: Exception) {
             close()
             throw if (e is DetectorException) e else DetectorException("RKNN 模型输入输出不符合预期", e)
@@ -73,7 +75,7 @@ class RknnPersonDetector(modelBytes: ByteArray, tuning: TrackingTuning) : Person
     }
 
     override fun detect(rgb: ByteBuffer, letterbox: Letterbox): List<Detection> {
-        val code = RknnNative.nativeRun(handle, rgb, inputSize * inputSize * 3, outputArrays)
+        val code = RknnNative.nativeRun(handle, rgb, inputWidth * inputHeight * 3, outputArrays)
         if (code != 0) throw DetectorException("RKNN 推理失败（错误码 $code）")
         val tensors = outputMeta.mapIndexed { i, meta ->
             val d = meta.dims
