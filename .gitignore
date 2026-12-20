@@ -14,5 +14,6 @@ captures/
 app/src/main/assets/models/*
 !app/src/main/assets/models/README.md
 app/src/main/jniLibs/
+app/sadp-sdk/
 app/src/main/cpp/third_party/
 app/src/test/resources/samples/

@@ -113,13 +113,15 @@ private fun AppRoot(container: AppContainer) {
 
         Screen.CAMERA_CONFIG, Screen.CAMERA_PREVIEW -> {
             val cameraVm: CameraConfigViewModel = viewModel(key = "camera-${vm.configSession}") {
-                CameraConfigViewModel(container.settings, container.engine)
+                CameraConfigViewModel(container.settings, container.engine, container.sadpClient)
             }
             LaunchedEffect(cameraVm) { cameraVm.load() }
             val form by cameraVm.form.collectAsStateWithLifecycle()
             val leave = {
-                cameraVm.cancel()
-                vm.navigate(Screen.DASHBOARD)
+                if (!cameraVm.form.value.autoConfiguring) {
+                    cameraVm.cancel()
+                    vm.navigate(Screen.DASHBOARD)
+                }
             }
             if (screen == Screen.CAMERA_PREVIEW) {
                 BackHandler { vm.navigate(Screen.CAMERA_CONFIG) }
@@ -137,6 +139,10 @@ private fun AppRoot(container: AppContainer) {
                         onSave = { cameraVm.save { vm.navigate(Screen.DASHBOARD) } },
                         onCancel = leave,
                         onUnbind = { cameraVm.unbind { vm.navigate(Screen.DASHBOARD) } },
+                        onDiscover = cameraVm::discoverCameras.takeIf { cameraVm.canDiscoverCameras },
+                        onBindDiscovered = { camera ->
+                            cameraVm.bindDiscoveredCamera(camera) { vm.navigate(Screen.DASHBOARD) }
+                        },
                     ),
                 )
             }

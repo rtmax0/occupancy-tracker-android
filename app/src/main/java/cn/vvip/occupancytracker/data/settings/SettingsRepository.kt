@@ -37,7 +37,7 @@ class SettingsRepository(
      * 校验并保存摄像头配置，返回实际保存的配置（含确定后的 cameraId）。
      * 校验失败抛出 [InvalidConfigException]，原配置不受影响。
      */
-    suspend fun saveCamera(candidate: CameraConfig): CameraConfig {
+    suspend fun saveCamera(candidate: CameraConfig, sadpSerial: String? = null): CameraConfig {
         val trimmed = candidate.copy(
             name = candidate.name.trim(),
             host = candidate.host.trim(),
@@ -47,8 +47,11 @@ class SettingsRepository(
         )
         val validation = ConfigValidator.validateCamera(trimmed)
         if (!validation.isValid) throw InvalidConfigException(validation)
-        val saved = trimmed.copy(cameraId = ConfigValidator.resolveCameraId(current().camera, trimmed))
-        dataStore.edit { p ->
+        val updated = dataStore.edit { p ->
+            val previous = toSettings(p).camera
+            val previousSerial = p[CAM_SADP_SERIAL]
+            val replaced = previousSerial != null && sadpSerial != null && previousSerial != sadpSerial
+            val saved = trimmed.copy(cameraId = ConfigValidator.resolveCameraId(previous.takeUnless { replaced }, trimmed))
             p[CAM_ID] = saved.cameraId
             p[CAM_NAME] = saved.name
             p[CAM_HOST] = saved.host
@@ -58,14 +61,39 @@ class SettingsRepository(
             p[CAM_STREAM] = saved.streamType.name
             p[CAM_PATH] = saved.customPath
             p[CAM_FULL_URL_ENC] = cipher.encrypt(saved.fullUrlOverride)
+            if (sadpSerial != null) {
+                p[CAM_SADP_SERIAL] = sadpSerial
+                p.remove(pendingCameraPasswordKey(sadpSerial))
+            } else if (previous?.cameraId != saved.cameraId) {
+                p.remove(CAM_SADP_SERIAL)
+            }
         }
-        return saved
+        return trimmed.copy(cameraId = checkNotNull(updated[CAM_ID]))
     }
+
+    suspend fun pendingCameraPassword(serial: String): String? =
+        dataStore.data.first()[pendingCameraPasswordKey(serial)]?.let(cipher::decrypt)
+
+    suspend fun savedCameraForSadp(serial: String): CameraConfig? {
+        val stored = dataStore.data.first()
+        return if (stored[CAM_SADP_SERIAL] == serial) toSettings(stored).camera else null
+    }
+
+    /** 先持久化再激活；中途断电或试播失败后，仍可用同一个密码继续绑定。 */
+    suspend fun prepareCameraPassword(serial: String, generate: () -> String): String {
+        val key = pendingCameraPasswordKey(serial)
+        val updated = dataStore.edit { p ->
+            if (p[key] == null) p[key] = cipher.encrypt(generate())
+        }
+        return checkNotNull(updated[key]?.let(cipher::decrypt)) { "无法读取待绑定摄像头密码" }
+    }
+
+    private fun pendingCameraPasswordKey(serial: String) = stringPreferencesKey("pending_camera_password_$serial")
 
     /** 解除摄像头绑定。 */
     suspend fun clearCamera() {
         dataStore.edit { p ->
-            listOf(CAM_ID, CAM_NAME, CAM_HOST, CAM_USER, CAM_PASSWORD_ENC, CAM_STREAM, CAM_PATH, CAM_FULL_URL_ENC)
+            listOf(CAM_ID, CAM_NAME, CAM_HOST, CAM_USER, CAM_PASSWORD_ENC, CAM_STREAM, CAM_PATH, CAM_FULL_URL_ENC, CAM_SADP_SERIAL)
                 .forEach { p.remove(it) }
             p.remove(CAM_PORT)
         }
@@ -135,6 +163,7 @@ class SettingsRepository(
         val CAM_STREAM = stringPreferencesKey("camera_stream_type")
         val CAM_PATH = stringPreferencesKey("camera_custom_path")
         val CAM_FULL_URL_ENC = stringPreferencesKey("camera_full_url_enc")
+        val CAM_SADP_SERIAL = stringPreferencesKey("camera_sadp_serial")
         val SRV_URL = stringPreferencesKey("server_url")
         val SRV_CONNECTION_ID = stringPreferencesKey("server_connection_id")
         val SRV_SECRET_ENC = stringPreferencesKey("server_secret_enc")

@@ -84,6 +84,25 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `自动激活密码可加密续用并在绑定成功后移除待绑定记录`() = scope.runTest {
+        val serial = "test-camera"
+        val password = camera.password
+        val repo = repository()
+        assertEquals(password, repo.prepareCameraPassword(serial) { password })
+        assertFalse(String(file.readBytes(), Charsets.ISO_8859_1).contains(password))
+        assertNull(repo.current().camera)
+        assertEquals(password, repository().prepareCameraPassword(serial) { error("应复用待绑定密码") })
+
+        val saved = repo.saveCamera(camera, sadpSerial = serial)
+        assertNull(repo.pendingCameraPassword(serial))
+        assertEquals(saved, repo.current().camera)
+        assertEquals(saved, repo.savedCameraForSadp(serial))
+        val replacement = repo.saveCamera(camera, sadpSerial = "replacement-camera")
+        assertNotEquals(saved.cameraId, replacement.cameraId)
+        assertNull(repo.savedCameraForSadp(serial))
+    }
+
+    @Test
     fun `保存无效配置失败时保留之前的有效配置`() = scope.runTest {
         val repo = repository()
         val savedCamera = repo.saveCamera(camera)

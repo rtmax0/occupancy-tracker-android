@@ -33,8 +33,8 @@ class MediaCodecVideoDecoder(codec: VideoCodec, parameterSets: List<ByteArray>) 
     override val name: String
 
     init {
-        try {
-            mediaCodec = MediaCodec.createDecoderByType(codec.mimeType)
+        var decoder = try {
+            MediaCodec.createDecoderByType(codec.mimeType)
         } catch (e: Exception) {
             throw CameraException(CameraError.UNSUPPORTED_CODEC, "本设备没有 ${codec.label} 解码器", e)
         }
@@ -43,18 +43,34 @@ class MediaCodecVideoDecoder(codec: VideoCodec, parameterSets: List<ByteArray>) 
             val format = MediaFormat.createVideoFormat(codec.mimeType, 1920, 1080)
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, MAX_INPUT_BYTES)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             if (parameterSets.isNotEmpty()) {
                 when (codec) {
                     VideoCodec.H264 -> parameterSets.take(2).forEachIndexed { i, nal -> format.setByteBuffer("csd-$i", annexB(listOf(nal))) }
                     VideoCodec.H265 -> format.setByteBuffer("csd-0", annexB(parameterSets))
                 }
             }
-            mediaCodec.configure(format, null, null, 0)
-            mediaCodec.start()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                decoder.codecInfo.getCapabilitiesForType(codec.mimeType)
+                    .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
+            ) {
+                format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                try {
+                    decoder.configure(format, null, null, 0)
+                } catch (_: Exception) {
+                    // 部分厂商解码器声明支持低延迟，但在配置时仍会拒绝该选项。
+                    quietly { decoder.release() }
+                    format.removeKey(MediaFormat.KEY_LOW_LATENCY)
+                    decoder = MediaCodec.createDecoderByType(codec.mimeType)
+                    decoder.configure(format, null, null, 0)
+                }
+            } else {
+                decoder.configure(format, null, null, 0)
+            }
+            decoder.start()
+            mediaCodec = decoder
             name = mediaCodec.name
         } catch (e: Exception) {
-            quietly { mediaCodec.release() }
+            quietly { decoder.release() }
             throw CameraException(CameraError.DECODE_FAILED, "视频解码器初始化失败", e)
         }
     }

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.vvip.occupancytracker.camera.sadp.SadpCamera
 import cn.vvip.occupancytracker.data.settings.ConfigValidator
 import cn.vvip.occupancytracker.domain.StreamType
 import cn.vvip.occupancytracker.ui.components.ButtonKind
@@ -46,6 +47,8 @@ class CameraConfigActions(
     val onSave: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onUnbind: () -> Unit = {},
+    val onDiscover: (() -> Unit)? = null,
+    val onBindDiscovered: (SadpCamera) -> Unit = {},
 )
 
 /** 摄像头配置页：左侧表单，右侧实时预览与操作。全部控件可用方向键与确认键操作。 */
@@ -57,7 +60,15 @@ fun CameraConfigScreen(
     actions: CameraConfigActions,
 ) {
     val firstField = remember { FocusRequester() }
+    val firstCandidate = remember { FocusRequester() }
+    val cameraPassword = remember { FocusRequester() }
     LaunchedEffect(Unit) { quietly { firstField.requestFocus() } }
+    LaunchedEffect(form.discoveredCameras, form.activeCameraToBind, form.autoConfiguring) {
+        if (!form.autoConfiguring) {
+            if (form.activeCameraToBind != null) quietly { cameraPassword.requestFocus() }
+            else if (form.discoveredCameras.isNotEmpty()) quietly { firstCandidate.requestFocus() }
+        }
+    }
     val streaming = ui.tracker.running && ui.tracker.camera.isStreaming
 
     // imePadding：软键盘弹出时为表单让出空间，保证正在输入的字段可见。
@@ -72,22 +83,41 @@ fun CameraConfigScreen(
                 Modifier.weight(0.5f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TvTextField(
-                    "摄像头名称", form.name, { v -> actions.onEdit { it.copy(name = v) } },
-                    modifier = Modifier.focusRequester(firstField), placeholder = "例如：门口",
-                    error = form.errors[ConfigValidator.FIELD_CAMERA_NAME], tag = "field-camera-name",
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    TvTextField(
-                        "IP 地址或主机名", form.host, { v -> actions.onEdit { it.copy(host = v) } },
-                        modifier = Modifier.weight(0.7f), placeholder = "192.168.1.64",
-                        error = form.errors[ConfigValidator.FIELD_CAMERA_ADDRESS], keyboardType = KeyboardType.Uri,
-                        tag = "field-camera-host",
+                actions.onDiscover?.let { discover ->
+                    TvButton(
+                        "搜索海康摄像头", discover,
+                        modifier = Modifier.fillMaxWidth().testTag("btn-camera-discover"),
+                        enabled = !form.autoConfiguring && !form.testing && !form.saving,
                     )
-                    TvTextField(
-                        "RTSP 端口", form.port, { v -> actions.onEdit { it.copy(port = v.filter(Char::isDigit).take(5)) } },
-                        modifier = Modifier.weight(0.3f), keyboardType = KeyboardType.Number, tag = "field-camera-port",
+                }
+                form.discoveredCameras.forEachIndexed { index, camera ->
+                    val buttonModifier = if (index == 0) Modifier.focusRequester(firstCandidate) else Modifier
+                    val label = if (camera.activated) "已激活" else "激活并绑定"
+                    TvButton(
+                        "$label  ${camera.model}  ${camera.host}  (${camera.serial.takeLast(6)})",
+                        { actions.onBindDiscovered(camera) },
+                        modifier = buttonModifier.fillMaxWidth().testTag("btn-camera-discovered-$index"),
+                        enabled = !form.autoConfiguring && !form.testing && !form.saving,
                     )
+                }
+                if (form.activeCameraToBind == null) {
+                    TvTextField(
+                        "摄像头名称", form.name, { v -> actions.onEdit { it.copy(name = v) } },
+                        modifier = Modifier.focusRequester(firstField), placeholder = "例如：门口",
+                        error = form.errors[ConfigValidator.FIELD_CAMERA_NAME], tag = "field-camera-name",
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        TvTextField(
+                            "IP 地址或主机名", form.host, { v -> actions.onEdit { it.copy(host = v) } },
+                            modifier = Modifier.weight(0.7f), placeholder = "192.168.1.64",
+                            error = form.errors[ConfigValidator.FIELD_CAMERA_ADDRESS], keyboardType = KeyboardType.Uri,
+                            tag = "field-camera-host",
+                        )
+                        TvTextField(
+                            "RTSP 端口", form.port, { v -> actions.onEdit { it.copy(port = v.filter(Char::isDigit).take(5)) } },
+                            modifier = Modifier.weight(0.3f), keyboardType = KeyboardType.Number, tag = "field-camera-port",
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     TvTextField(
@@ -96,42 +126,47 @@ fun CameraConfigScreen(
                     )
                     TvTextField(
                         "密码", form.password, { v -> actions.onEdit { it.copy(password = v) } },
-                        modifier = Modifier.weight(0.5f), password = true, revealPassword = form.revealPassword,
+                        modifier = Modifier.weight(0.5f).focusRequester(cameraPassword),
+                        password = true,
+                        revealPassword = form.activeCameraToBind == null && !form.passwordIsStored && form.revealPassword,
                         tag = "field-camera-password",
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SegmentedSelector(
-                        options = listOf(
-                            StreamType.HIKVISION_SUB to "海康子码流",
-                            StreamType.HIKVISION_MAIN to "海康主码流",
-                            StreamType.CUSTOM to "自定义",
-                        ),
-                        selected = form.streamType,
-                        onSelect = { v -> actions.onEdit { it.copy(streamType = v) } },
-                    )
-                    TvButton(
-                        if (form.revealPassword) "隐藏密码" else "显示密码",
-                        { actions.onEdit { it.copy(revealPassword = !it.revealPassword) } }, height = 54.dp,
-                    )
-                }
-                if (form.streamType == StreamType.CUSTOM) {
+                if (form.activeCameraToBind == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SegmentedSelector(
+                            options = listOf(
+                                StreamType.HIKVISION_SUB to "海康子码流",
+                                StreamType.HIKVISION_MAIN to "海康主码流",
+                                StreamType.CUSTOM to "自定义",
+                            ),
+                            selected = form.streamType,
+                            onSelect = { v -> actions.onEdit { it.copy(streamType = v) } },
+                        )
+                        TvButton(
+                            if (form.revealPassword) "隐藏密码" else "显示密码",
+                            { actions.onEdit { it.copy(revealPassword = !it.revealPassword) } }, height = 54.dp,
+                            enabled = !form.passwordIsStored,
+                        )
+                    }
+                    if (form.streamType == StreamType.CUSTOM) {
+                        TvTextField(
+                            "自定义 RTSP 路径", form.customPath, { v -> actions.onEdit { it.copy(customPath = v) } },
+                            placeholder = "/Streaming/Channels/102", keyboardType = KeyboardType.Uri, tag = "field-camera-path",
+                        )
+                    } else {
+                        Text(
+                            "RTSP 路径：${form.streamType.defaultPath}", color = AppColors.TextSecondary, fontSize = 22.sp,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                     TvTextField(
-                        "自定义 RTSP 路径", form.customPath, { v -> actions.onEdit { it.copy(customPath = v) } },
-                        placeholder = "/Streaming/Channels/102", keyboardType = KeyboardType.Uri, tag = "field-camera-path",
-                    )
-                } else {
-                    Text(
-                        "RTSP 路径：${form.streamType.defaultPath}", color = AppColors.TextSecondary, fontSize = 22.sp,
-                        modifier = Modifier.padding(start = 8.dp),
+                        "完整 RTSP 地址（高级，可选；填写后忽略以上地址与路径）", form.fullUrl,
+                        { v -> actions.onEdit { it.copy(fullUrl = v) } },
+                        placeholder = "rtsp://192.168.1.64:554/Streaming/Channels/102", keyboardType = KeyboardType.Uri,
+                        password = form.fullUrl.contains('@'), revealPassword = form.revealPassword, tag = "field-camera-url",
                     )
                 }
-                TvTextField(
-                    "完整 RTSP 地址（高级，可选；填写后忽略以上地址与路径）", form.fullUrl,
-                    { v -> actions.onEdit { it.copy(fullUrl = v) } },
-                    placeholder = "rtsp://192.168.1.64:554/Streaming/Channels/102", keyboardType = KeyboardType.Uri,
-                    password = form.fullUrl.contains('@'), revealPassword = form.revealPassword, tag = "field-camera-url",
-                )
             }
             Spacer(Modifier.width(32.dp))
             Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -145,13 +180,22 @@ fun CameraConfigScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     TvButton(
-                        if (form.testing) "测试中…" else "测试连接", actions.onTest,
+                        when {
+                            form.testing -> "测试中…"
+                            form.activeCameraToBind != null -> "验证并绑定"
+                            else -> "测试连接"
+                        },
+                        {
+                            val selected = form.activeCameraToBind
+                            if (selected == null) actions.onTest() else actions.onBindDiscovered(selected)
+                        },
                         modifier = Modifier.weight(1f).testTag("btn-camera-test"),
                         kind = if (form.canSave) ButtonKind.SECONDARY else ButtonKind.PRIMARY,
+                        enabled = !form.autoConfiguring,
                     )
                     TvButton(
                         "实时预览", actions.onPreview, modifier = Modifier.weight(1f).testTag("btn-camera-preview"),
-                        enabled = streaming,
+                        enabled = streaming && !form.autoConfiguring,
                     )
                     TvButton(
                         if (form.saving) "保存中…" else "保存并应用", actions.onSave,
@@ -160,11 +204,11 @@ fun CameraConfigScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    TvButton("取消", actions.onCancel, modifier = Modifier.weight(1f).testTag("btn-camera-cancel"))
+                    TvButton("取消", actions.onCancel, modifier = Modifier.weight(1f).testTag("btn-camera-cancel"), enabled = !form.autoConfiguring)
                     TvButton(
                         if (form.confirmUnbind) "确认解除绑定" else "解除绑定", actions.onUnbind,
                         modifier = Modifier.weight(1f).testTag("btn-camera-unbind"),
-                        kind = ButtonKind.DANGER, enabled = form.hasSavedCamera,
+                        kind = ButtonKind.DANGER, enabled = form.hasSavedCamera && !form.autoConfiguring,
                     )
                 }
             }

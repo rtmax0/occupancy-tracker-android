@@ -43,6 +43,18 @@
             </intent-filter>
         </activity>
 
+        <!-- 现场部署时可将此入口设为系统的默认主屏幕。 -->
+        <activity-alias
+            android:name=".app.OccupancyHome"
+            android:exported="true"
+            android:targetActivity=".app.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".service.TrackingService"
             android:exported="false"

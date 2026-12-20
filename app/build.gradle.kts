@@ -9,6 +9,8 @@ plugins {
 val defaultServerUrl = providers.gradleProperty("occupancy.defaultServerUrl").orElse("").get()
 // 仅 debug 构建可通过 -Poccupancy.allowFakeDetector=true 启用模拟检测器，其数据永不上报。
 val allowFakeDetector = providers.gradleProperty("occupancy.allowFakeDetector").orElse("false").get().toBoolean()
+val sadpSdk = layout.projectDirectory.dir("sadp-sdk")
+val hasSadpSdk = sadpSdk.file("sadp.jar").asFile.isFile
 
 android {
     namespace = "cn.vvip.occupancytracker"
@@ -61,6 +63,14 @@ android {
         buildConfig = true
     }
 
+    sourceSets.named("main") {
+        kotlin.directories += if (hasSadpSdk) "src/sadp/kotlin" else "src/withoutSadp/kotlin"
+        if (hasSadpSdk) {
+            jniLibs.directories += "sadp-sdk/jni"
+            assets.directories += "sadp-sdk/assets"
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -72,6 +82,7 @@ android {
         jniLibs {
             // librknnrt.so 为厂商预编译库，保持原样打包。
             keepDebugSymbols += "**/librknnrt.so"
+            keepDebugSymbols += listOf("**/libsadp.so", "**/libcrypto.so", "**/libssl.so")
         }
     }
 
@@ -91,6 +102,7 @@ ksp {
 }
 
 dependencies {
+    if (hasSadpSdk) implementation(files(sadpSdk.file("sadp.jar")))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

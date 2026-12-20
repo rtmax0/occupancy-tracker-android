@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import cn.vvip.occupancytracker.camera.sadp.SadpCamera
 import cn.vvip.occupancytracker.data.settings.ConfigValidator
 import cn.vvip.occupancytracker.data.settings.SettingsRepository
 import cn.vvip.occupancytracker.domain.ServerConfig
@@ -213,6 +214,19 @@ class ConfigScreensTest {
         showCamera(CameraFormState(host = "192.168.1.64", password = "Pa55word!", streamType = StreamType.CUSTOM))
         assertEquals("•".repeat(9), displayedText("field-camera-password"))
         compose.onNodeWithTag("field-camera-path").assertExists()
+    }
+
+    @Test
+    fun `已激活海康摄像头使用现有账号验证并绑定`() {
+        val camera = SadpCamera("test-camera", "DS-2DE", "192.0.2.10", activated = true)
+        var selected: SadpCamera? = null
+        showCamera(
+            CameraFormState(discoveredCameras = listOf(camera), activeCameraToBind = camera),
+            CameraConfigActions(onBindDiscovered = { selected = it }),
+        )
+        compose.onNodeWithTag("field-camera-password").assertExists()
+        compose.onNodeWithText("验证并绑定").performClick()
+        assertEquals(camera, selected)
     }
 
     @Test

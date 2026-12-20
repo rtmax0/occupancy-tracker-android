@@ -2,6 +2,7 @@ package cn.vvip.occupancytracker.inference
 
 import cn.vvip.occupancytracker.diagnostics.quietly
 import android.content.Context
+import android.os.Build
 import cn.vvip.occupancytracker.BuildConfig
 import cn.vvip.occupancytracker.diagnostics.AppLog
 import cn.vvip.occupancytracker.domain.TrackingTuning
@@ -61,7 +62,13 @@ object DetectorFactory {
         val model = readModel(context, "yolov8n.onnx", CpuPersonDetector.MODEL_ASSET)
             ?: return Attempt.Failed("缺少模型文件 yolov8n.onnx（请运行 scripts/fetch-models.sh 后重新构建）")
         return try {
-            Attempt.Ready(CpuPersonDetector(model, tuning))
+            // 现场 rk3568_r 盒子使用多线程 CPU 推理时出现过整机重启，单线程降低回退路径的负载。
+            val detector = if (Build.DEVICE == "rk3568_r") {
+                CpuPersonDetector(model, tuning, threads = 1)
+            } else {
+                CpuPersonDetector(model, tuning)
+            }
+            Attempt.Ready(detector)
         } catch (e: Throwable) {
             AppLog.w("CPU 检测器不可用", e)
             Attempt.Failed("ONNX Runtime 初始化失败")

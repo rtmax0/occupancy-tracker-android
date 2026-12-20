@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import cn.vvip.occupancytracker.BuildConfig
 import cn.vvip.occupancytracker.camera.RtspCameraSource
+import cn.vvip.occupancytracker.camera.sadp.createSadpClient
 import cn.vvip.occupancytracker.data.local.AppDatabase
 import cn.vvip.occupancytracker.data.settings.KeystoreSecretCipher
 import cn.vvip.occupancytracker.data.settings.SettingsRepository
@@ -21,6 +22,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val tuning = TrackingTuning.DEFAULT
+    val sadpClient = createSadpClient()
 
     val settings = SettingsRepository(
         dataStore = appContext.settingsDataStore,
