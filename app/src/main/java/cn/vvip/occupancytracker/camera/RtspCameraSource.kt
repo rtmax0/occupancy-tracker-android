@@ -150,6 +150,8 @@ class RtspCameraSource(
                 var framesInWindow = 0
                 var windowStart = lastKeepAlive
                 var streaming = false
+                val lagTracker = StreamLagTracker()
+                var behind = false
 
                 val onFrame: (VideoFrame) -> Unit = { frame ->
                     lastFrameAt = frame.elapsedRealtimeMs
@@ -168,7 +170,8 @@ class RtspCameraSource(
                         }
                         AppLog.i("摄像头已出画面：${track.codec.label} ${frame.width}x${frame.height}，解码器 ${videoDecoder.name}")
                     }
-                    sink.onFrame(frame)
+                    // 处理落后于实时时只解码不转换，尽快追上码流；宁可少处理几帧，也不让画面延迟累积。
+                    if (!behind) sink.onFrame(frame)
                 }
 
                 while (running) {
@@ -177,6 +180,9 @@ class RtspCameraSource(
                     val now = SystemClock.elapsedRealtime()
                     if (unit != null) {
                         if (waitingForKeyFrame && unit.isKeyFrame) waitingForKeyFrame = false
+                        val lagMs = lagTracker.onFrame(unit.rtpTimestamp, now)
+                        behind = lagMs > MAX_LAG_MS
+                        if (behind) AppLog.limited("camera-lag") { "画面处理落后于实时约 ${lagMs} 毫秒，暂时跳过部分帧以追赶" }
                         if (!waitingForKeyFrame) videoDecoder.decode(unit, onFrame)
                     }
                     if (now - lastKeepAlive >= keepAliveIntervalMs) {
@@ -201,5 +207,10 @@ class RtspCameraSource(
                 rtsp.close()
             }
         }
+    }
+
+    private companion object {
+        /** 落后超过该时长即认为处理跟不上码流。 */
+        const val MAX_LAG_MS = 400L
     }
 }

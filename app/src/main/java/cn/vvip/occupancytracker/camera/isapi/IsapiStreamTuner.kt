@@ -63,7 +63,7 @@ object IsapiStreamXml {
      * 在摄像头支持的取值里选出最接近需求的码流参数：
      * - 分辨率：优先与模型输入一致（高度允许少 [HEIGHT_PADDING] 行，由填充补齐）；
      *   其次是能覆盖模型输入的最小分辨率；都没有时选缩放到模型输入后有效像素最多的一个。
-     * - 帧率：当前帧率已满足时不动；否则取不低于需求的最小值，没有则取最大值。
+     * - 帧率：取不低于需求的最小值（更高的帧率只会增加解码负载），没有则取最大值。
      */
     fun choose(
         caps: StreamCapabilities,
@@ -77,11 +77,9 @@ object IsapiStreamXml {
             ?: caps.resolutions.filter { (w, h) -> w >= wantWidth && h >= minHeight }.minByOrNull { (w, h) -> w.toLong() * h }
             ?: caps.resolutions.maxByOrNull { (w, h) -> minOf(w.toFloat() / wantWidth, h.toFloat() / wantHeight) }
             ?: (current.width to current.height)
-        val frameRate = if (current.frameRate >= wantFrameRate) {
-            current.frameRate
-        } else {
-            caps.frameRates.filter { it >= wantFrameRate }.minOrNull() ?: caps.frameRates.maxOrNull() ?: current.frameRate
-        }
+        val frameRate = caps.frameRates.filter { it >= wantFrameRate }.minOrNull()
+            ?: caps.frameRates.maxOrNull()
+            ?: current.frameRate
         return StreamProfile(resolution.first, resolution.second, frameRate)
     }
 

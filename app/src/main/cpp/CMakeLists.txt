@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # 帧转换库：YUV_420_888 → 模型输入（RGB letterbox）与预览位图。不依赖任何厂商库。
 add_library(occupancy_frames SHARED frame_converter.cpp)
+# 逐像素转换在采集线程上实时执行，debug 构建也必须开优化，否则处理跟不上码流、画面延迟会不断累积。
+target_compile_options(occupancy_frames PRIVATE -O2)
 target_link_libraries(occupancy_frames log jnigraphics)
 
 # RKNN 推理封装库。头文件与 librknnrt.so 由 scripts/fetch-rknn-runtime.sh 获取；

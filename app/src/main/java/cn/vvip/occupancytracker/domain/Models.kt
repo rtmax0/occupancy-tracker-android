@@ -90,8 +90,11 @@ data class TrackingTuning(
     val confidenceThreshold: Float = 0.35f,
     /** NMS IoU 阈值。 */
     val nmsThreshold: Float = 0.45f,
-    /** 推理采样频率（次/秒）。 */
-    val inferenceSamplesPerSecond: Int = 8,
+    /**
+     * 推理采样频率（次/秒）。每秒 3~5 次即可满足统计需要，不追求更高帧率，优先保证画面实时。
+     * 摄像头帧率会自动调到不低于该值的最小档；取 4 是因为海康的帧率档位是 4、6、8……，逐帧推理不会丢采样。
+     */
+    val inferenceSamplesPerSecond: Int = 4,
     /** 期望的码流分辨率，与 NPU 模型输入一致；摄像头支持时自动设置，画面无需缩放。 */
     val streamWidth: Int = 960,
     val streamHeight: Int = 544,

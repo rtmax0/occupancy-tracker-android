@@ -95,9 +95,9 @@ class IsapiStreamTunerTest {
     }
 
     @Test
-    fun `帧率已满足时保持不变且达不到需求时取最大值`() {
-        val caps = StreamCapabilities(listOf(960 to 540), listOf(1500, 800, 400, 200))
-        assertEquals(1500, IsapiStreamXml.choose(caps, StreamProfile(960, 540, 1500), 960, 544, 800).frameRate)
+    fun `帧率取不低于需求的最小值且达不到需求时取最大值`() {
+        val caps = StreamCapabilities(listOf(960 to 540), listOf(1500, 800, 600, 400, 200))
+        assertEquals(600, IsapiStreamXml.choose(caps, StreamProfile(960, 540, 1500), 960, 544, 500).frameRate)
         val slow = StreamCapabilities(listOf(960 to 540), listOf(400, 200))
         assertEquals(400, IsapiStreamXml.choose(slow, StreamProfile(960, 540, 200), 960, 544, 800).frameRate)
     }
@@ -140,7 +140,7 @@ class IsapiStreamTunerTest {
     @Test
     fun `码流已符合需求时不写摄像头配置`() {
         server.enqueue(ok(capabilities))
-        server.enqueue(ok(channel.replace(">1920<", ">960<").replace(">1080<", ">540<").replace(">400<", ">1500<")))
+        server.enqueue(ok(channel.replace(">1920<", ">960<").replace(">1080<", ">540<").replace(">400<", ">800<")))
 
         assertFalse(tuner.tune(camera, 960, 544, 8).changed)
         assertEquals(2, server.requestCount)
