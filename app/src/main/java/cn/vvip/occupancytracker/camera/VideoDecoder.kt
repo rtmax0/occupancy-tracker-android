@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import cn.vvip.occupancytracker.camera.rtsp.AccessUnit
 import cn.vvip.occupancytracker.camera.rtsp.RtpDepacketizer
+import cn.vvip.occupancytracker.camera.rtsp.RtpTimeline
 import cn.vvip.occupancytracker.camera.rtsp.VideoCodec
 import java.io.Closeable
 import java.nio.ByteBuffer
@@ -28,6 +29,7 @@ interface VideoDecoder : Closeable {
 class MediaCodecVideoDecoder(codec: VideoCodec, parameterSets: List<ByteArray>) : VideoDecoder {
     private val mediaCodec: MediaCodec
     private val bufferInfo = MediaCodec.BufferInfo()
+    private val timeline = RtpTimeline()
     private var released = false
 
     override val name: String
@@ -77,6 +79,7 @@ class MediaCodecVideoDecoder(codec: VideoCodec, parameterSets: List<ByteArray>) 
 
     override fun decode(unit: AccessUnit, onFrame: (VideoFrame) -> Unit) {
         try {
+            val presentationTimeUs = timeline.presentationTimeUs(unit.rtpTimestamp)
             val deadline = SystemClock.elapsedRealtime() + INPUT_WAIT_MS
             var queued = false
             while (!queued) {
@@ -91,7 +94,7 @@ class MediaCodecVideoDecoder(codec: VideoCodec, parameterSets: List<ByteArray>) 
                     }
                     buffer.clear()
                     buffer.put(unit.data)
-                    mediaCodec.queueInputBuffer(index, 0, unit.data.size, unit.rtpTimestamp * 1_000_000L / 90_000L, 0)
+                    mediaCodec.queueInputBuffer(index, 0, unit.data.size, presentationTimeUs, 0)
                     queued = true
                 }
                 drain(onFrame)
