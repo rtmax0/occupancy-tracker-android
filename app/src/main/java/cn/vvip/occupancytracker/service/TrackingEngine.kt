@@ -112,7 +112,7 @@ class TrackingEngine(
     @Volatile private var detectorThread: Thread? = null
     @Volatile private var detectorRunning = false
     @Volatile private var lastPreviewAt = 0L
-    @Volatile private var lastSampleAt = 0L
+    @Volatile private var nextSampleAt = 0L
     private val recentCounts = ArrayDeque<Pair<Long, Int>>()
 
     private val frameSink = FrameSink { frame ->
@@ -122,9 +122,11 @@ class TrackingEngine(
             previewHub.render(frame)
         }
         val slot = frameSlot
-        // 留出少量余量，避免帧间隔抖动导致实际采样频率低于目标值。
-        if (slot != null && now - lastSampleAt >= 1000L / tuning.inferenceSamplesPerSecond - SAMPLE_JITTER_MS) {
-            lastSampleAt = now
+        // 按固定节拍采样并容忍半个周期的到达抖动：码流帧率与采样率相同时逐帧采样，
+        // 不会因为某一帧早到几十毫秒而被跳过、使实际采样率减半。
+        val interval = 1000L / tuning.inferenceSamplesPerSecond
+        if (slot != null && now >= nextSampleAt - interval / 2) {
+            nextSampleAt = if (now - nextSampleAt > interval) now + interval else nextSampleAt + interval
             slot.offer(frame)
         }
     }
@@ -475,7 +477,6 @@ class TrackingEngine(
     fun stopBlocking() = runBlocking { stop() }
 
     private companion object {
-        const val SAMPLE_JITTER_MS = 15L
         const val CAMERA_TEST_TIMEOUT_MS = 25_000L
         const val MAX_DETECTOR_FAILURES = 5
         const val DISPLAY_WINDOW_SIZE = 5
