@@ -92,12 +92,13 @@ data class TrackingTuning(
     val nmsThreshold: Float = 0.45f,
     /**
      * 推理采样频率（次/秒）。每秒 3~5 次即可满足统计需要，不追求更高帧率，优先保证画面实时。
-     * 摄像头帧率会自动调到不低于该值的最小档；取 4 是因为海康的帧率档位是 4、6、8……，逐帧推理不会丢采样。
      */
     val inferenceSamplesPerSecond: Int = 4,
     /** 期望的码流分辨率，与 NPU 模型输入一致；摄像头支持时自动设置，画面无需缩放。 */
     val streamWidth: Int = 960,
     val streamHeight: Int = 544,
+    /** 期望的码流帧率：只影响预览的流畅度，识别仍按 [inferenceSamplesPerSecond] 采样。摄像头会取不低于它的最小档。 */
+    val streamFps: Int = 10,
     /** 有效帧过期时间：超过该时长没有新的有效识别结果时，当前人数显示为 “--”。 */
     val resultExpiryMs: Long = 3_000,
     /** 推理开始前帧已等待超过该时长则丢弃，避免处理过期画面。 */

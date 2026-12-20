@@ -266,7 +266,7 @@ class TrackingEngine(
     private fun alignCameraStream(config: CameraConfig) {
         val tuner = streamTuner ?: return
         try {
-            val outcome = tuner.tune(config, tuning.streamWidth, tuning.streamHeight, tuning.inferenceSamplesPerSecond)
+            val outcome = tuner.tune(config, tuning.streamWidth, tuning.streamHeight, tuning.streamFps)
             AppLog.i("摄像头" + outcome.summary)
         } catch (e: java.io.IOException) {
             AppLog.i("摄像头码流自动适配未生效：${e.message ?: e.javaClass.simpleName}")
