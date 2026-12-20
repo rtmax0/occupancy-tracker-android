@@ -1,5 +1,10 @@
 pluginManagement {
     repositories {
+        if (providers.environmentVariable("OCCUPANCY_MAVEN_REPOS").orNull == "cn") {
+            maven("https://repo.huaweicloud.com/repository/maven/") {
+                name = "HuaweiCloudPlugins"
+            }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -9,6 +14,11 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        if (providers.environmentVariable("OCCUPANCY_MAVEN_REPOS").orNull == "cn") {
+            maven("https://repo.huaweicloud.com/repository/maven/") {
+                name = "HuaweiCloudDependencies"
+            }
+        }
         google()
         mavenCentral()
     }

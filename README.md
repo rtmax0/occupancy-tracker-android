@@ -40,6 +40,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 以上命令也可以通过 `./dev.sh` 执行（`setup`、`test`、`lint`、`build`、`check`、`deploy` 等，`./dev.sh help` 查看全部）。`./dev.sh deploy` 构建并安装到已连接的 adb 设备，连接多台时用 `-s <序列号>` 指定。
 
+`./dev.sh` 的 Gradle 构建优先通过华为云 Maven 镜像解析插件和依赖，官方仓库用于补齐镜像缺失的模块。可以用 `OCCUPANCY_MAVEN_REPOS=official ./dev.sh build` 切回官方仓库。首次解析仍需联网，之后可用 `./dev.sh deploy --offline` 仅依赖本地缓存构建，或用 `./dev.sh deploy --skip-build` 安装已生成的 APK。Gradle Wrapper 和 Android SDK 组件由各自的工具下载。
+
 没有运行 `fetch-models.sh` 时应用仍可构建和启动，但会如实显示“AI 模型加载失败”，人数显示 `--`，不会上报数据；依赖模型的那个单元测试会被跳过。
 
 ### 构建参数
