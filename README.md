@@ -12,7 +12,7 @@
 | --- | --- |
 | RTSP 拉流（H.264 / H.265，Digest / Basic 认证，自动重连） | 已实现，已在模拟器 + 本地 RTSP 服务器上验证 |
 | 人体检测 CPU 路径（YOLOv8n + ONNX Runtime） | 已实现，已验证 |
-| 人体检测 NPU 路径（RKNN） | 代码已实现并可编译，**未在 RK3568 实机验证**，且仓库不含 `.rknn` 模型 |
+| 人体检测 NPU 路径（RKNN） | 运行库与模型已在 RK3568 盒子上用独立基准程序验证（单帧约 48.5 ms）；**应用内端到端未验证**。`.rknn` 模型已入库（由 `scripts/convert-rknn-model.sh` 转换） |
 | 秒级采样、分钟聚合、本地缓存、断网补报 | 已实现，已验证 |
 | 上游接口 | **临时（provisional）协议**，生产接口尚未确定，见 `docs/upstream-api.md` |
 | 开机自启动、前台服务保活 | 已实现，已在模拟器验证；厂商定制系统需额外设置，见 `docs/device-deployment.md` |
@@ -27,6 +27,8 @@
 scripts/fetch-models.sh          # yolov8n.onnx + 测试图片
 scripts/fetch-rknn-runtime.sh    # rknn_api.h + librknnrt.so（可选，缺失时自动回退到 CPU）
 
+scripts/convert-rknn-model.sh    # 重新转换 yolov8n_rk3568.rknn（可选，需要 Docker；仓库已带一份转换好的）
+
 # 2. 构建与测试
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug
@@ -35,6 +37,8 @@ scripts/fetch-rknn-runtime.sh    # rknn_api.h + librknnrt.so（可选，缺失�
 # 3. 安装
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+以上命令也可以通过 `./dev.sh` 执行（`setup`、`test`、`lint`、`build`、`check`、`deploy` 等，`./dev.sh help` 查看全部）。`./dev.sh deploy` 构建并安装到已连接的 adb 设备，连接多台时用 `-s <序列号>` 指定。
 
 没有运行 `fetch-models.sh` 时应用仍可构建和启动，但会如实显示“AI 模型加载失败”，人数显示 `--`，不会上报数据；依赖模型的那个单元测试会被跳过。
 
