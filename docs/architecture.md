@@ -73,6 +73,7 @@
 | 决策 | 原因 | 代价 |
 | --- | --- | --- |
 | 自写纯 Kotlin RTSP 客户端 + MediaCodec，不引入 FFmpeg | 只需要 RTSP over TCP + H.264/H.265，避免 FFmpeg 的体积、编译链和 LGPL/GPL 合规负担；硬解由芯片厂商的 MediaCodec 提供 | 只支持 TCP 交织传输；非常规的 SDP/打包方式可能需要补充；未在海康真机上验证 |
+| 取流前用 ISAPI 自动调整码流分辨率与帧率 | 让码流与模型输入一致，省去缩放并避免现场人工改摄像头配置 | 只支持海康标准路径；失败时按现有码流继续 |
 | CPU 路径使用 ONNX Runtime | RKNN 模型和实机暂不可得，需要一个真实可用的检测后端，而不是假数据 | APK 体积增大；A55 上预计达不到 5 次/秒 |
 | RKNN 与 ONNX 共用 `YoloPostProcessor` | 两条路径输出同构（rknn_model_zoo 的 9 输出 YOLOv8），后处理只维护一份并可在 JVM 上测试 | 依赖模型按 rknn_model_zoo 方式导出 |
 | 只保留最新一帧送推理 | 推理慢于视频帧率时不积压、不延迟 | 丢帧（对人数快照无影响） |

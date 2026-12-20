@@ -4,7 +4,9 @@
 
 - JNI 层（`app/src/main/cpp/rknn_jni.cpp`）和 `RknnPersonDetector` 已实现，arm64-v8a / armeabi-v7a 可以链接 `librknnrt.so` 编译通过。
 - 2026-12-20 在 `rk3568_r` 盒子（Android 11，rknpu 驱动 0.7.2）上用独立基准程序实测：rknn-toolkit2 / `librknnrt.so` **v2.5.0** 可正常初始化并推理，9 个输出的结构与应用后处理一致；640×640 单帧约 **48.5 ms**（含取回 float 输出，与应用内 CPU 推理并行运行时测得）；样例图片 `bus.jpg` 在默认阈值 0.35 下检出 3 人，框位置正常。
-- **应用内端到端（JNI 封装、真实码流、诊断页显示 `RKNN NPU`、长时间稳定性）尚未验证**，下文“实机验证清单”仍需逐项确认。
+- 同一盒子上在应用以 7.5 fps 占用 NPU 的同时测得：640×640 约 67 ms，960×544 约 85 ms，1280×736 约 150 ms。960×544 模型在样例图片上同样检出 3 人。
+- 应用内已确认后端为 `RKNN NPU`，768×432 子码流、640×640 模型下推理 7.5 fps（采样上限 8 次/秒）。960×544 模型的应用内表现尚未验证。
+- **长时间稳定性、多人场景的准确率尚未验证**，下文“实机验证清单”仍需逐项确认。
 - 盒子系统自带的 `/vendor/lib64/librknnrt.so` 是 1.3.0，不能加载 v2.5.0 转换的模型；应用使用 APK 内打包的运行库。
 - 没有 NPU 或模型时，应用自动回退到 ONNX Runtime CPU，并在诊断页的“NPU 状态”里写明原因（例如“缺少模型文件 yolov8n_rk3568.rknn”）。不会显示虚假的 NPU 运行状态。
 
@@ -28,7 +30,7 @@ scripts/convert-rknn-model.sh                      # 用 rknn_model_zoo 的 COCO
 scripts/convert-rknn-model.sh /path/to/calib-jpgs  # 用自备图片校准
 ```
 
-脚本在 Docker 的 `linux/amd64` 容器里安装 rknn-toolkit2 并转换 `scripts/fetch-models.sh` 下载的同一个 ONNX，输出到 `app/src/main/assets/models/yolov8n_rk3568.rknn`（即下文的放置方式 A）。仓库已带一份用 v2.5.0 和 COCO 子集校准转换好的模型，只有更换校准集或版本时才需要重新转换。Apple Silicon 上同样可用（走仿真，约数分钟）。aarch64 版 wheel 只能在 Rockchip 开发板上构建模型，不能用于转换。
+脚本在 Docker 的 `linux/amd64` 容器里安装 rknn-toolkit2 并转换 `scripts/fetch-models.sh` 下载的同一个 ONNX，输出到 `app/src/main/assets/models/yolov8n_rk3568.rknn`（即下文的放置方式 A）。仓库已带一份用 v2.5.0 和 COCO 子集校准转换好的 960×544 模型，只有更换校准集或版本时才需要重新转换。Apple Silicon 上同样可用（走仿真，约数分钟）。aarch64 版 wheel 只能在 Rockchip 开发板上构建模型，不能用于转换。
 
 要求：
 
@@ -36,6 +38,7 @@ scripts/convert-rknn-model.sh /path/to/calib-jpgs  # 用自备图片校准
 - 转换工具与运行库版本一致（`RKNN_TOOLKIT2_REF`，两个脚本默认相同）。
 - 必须使用 rknn_model_zoo 的导出方式（3 个分支 × box[64] / cls[80] / score_sum[1]，共 9 个输出，输入 640×640 RGB）。应用的后处理按这个结构解码；Ultralytics 原生导出的单输出模型不兼容。
 - 输出文件名必须是 `yolov8n_rk3568.rknn`。
+- 输入尺寸由 `RKNN_INPUT_SIZE` 指定，默认 `960x544`（宽、高都是 32 的倍数）。应用从模型读取输入尺寸，换尺寸不需要改代码；同时应把 `TrackingTuning.streamWidth / streamHeight` 改成一致的值，让摄像头码流自动适配到同一分辨率。CPU 回退路径固定使用 640×640。
 
 ## 3. 放置模型
 
@@ -71,6 +74,6 @@ adb push yolov8n_rk3568.rknn /sdcard/Android/data/cn.vvip.occupancytracker/files
 
 ## 尚需实机确认的假设
 
-- 输入以 RGB888 uint8、640×640 letterbox 传入，由运行库完成归一化与量化（独立基准程序已确认，应用内待确认）。
+- 输入以 RGB888 uint8、按模型输入尺寸 letterbox 传入，由运行库完成归一化与量化（独立基准程序已确认，应用内待确认）。
 - 输出以 float 取回（`want_float`），反量化由运行库完成（同上）。
 - RK3568 的 NPU 只有一个核心，未设置核心掩码。

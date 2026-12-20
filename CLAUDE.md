@@ -41,6 +41,7 @@ python3 tools/mock-upstream/mock_upstream.py   # 本地 mock 上游
 
 - 标识符用英文；注释、文档、测试名用中文。
 - 第一版只支持一台摄像头，不要提前做多路抽象。
+- NPU 模型输入尺寸（当前 960×544）从 `.rknn` 文件读取；换尺寸时同步修改 `TrackingTuning.streamWidth / streamHeight`，摄像头码流会自动适配。
 - ONNX 模型、`librknnrt.so`、测试样例图片都由脚本下载并被 `.gitignore` 忽略，不要提交。例外：`yolov8n_rk3568.rknn` 是一次性转换产物，已入库；重新转换后需与 `librknnrt.so` 版本保持一致。
 - UI 以 1920×1080 为设计画布（`TvCanvas`），所有可操作控件必须能用遥控器方向键到达并有清晰焦点样式；改 UI 后跑 `ui/` 下的测试。
 - Robolectric 测试里涉及 IO 线程切回主线程的等待，参考 `ConfigScreensTest.awaitCondition`。
