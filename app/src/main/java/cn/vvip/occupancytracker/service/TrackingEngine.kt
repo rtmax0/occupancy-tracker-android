@@ -310,51 +310,109 @@ class TrackingEngine(
         }
         AppLog.i("推理后端：${detector.backend.label}")
         _state.update { it.copy(detector = DetectorState(DetectorStatus.READY, detector.backend, npuNote = result.npuNote)) }
-        val slot = LatestFrameSlot(detector.inputWidth, detector.inputHeight)
         detectorRunning = true
-        detectorThread = thread(name = "person-detector", isDaemon = true) { runDetector(detector, slot) }
-        frameSlot = slot
+        val worker = thread(start = false, name = "person-detector", isDaemon = true) { runDetector(detector) }
+        detectorThread = worker
+        worker.start()
     }
 
-    private fun runDetector(detector: PersonDetector, slot: LatestFrameSlot) {
+    /** 当前线程是否仍是有效的推理线程（停止后重新启动时，旧线程据此退出）。 */
+    private fun isDetectorActive() = detectorRunning && detectorThread === Thread.currentThread()
+
+    /**
+     * 推理线程主循环。检测器连续失败或抛出任何异常（含 Error）后关闭并重新加载，
+     * 重新加载失败则按退避间隔继续重试；期间人数保持为空，不会沿用旧值。
+     */
+    private fun runDetector(first: PersonDetector) {
+        var detector: PersonDetector? = first
+        var retryDelayMs = DETECTOR_RELOAD_MIN_DELAY_MS
+        while (isDetectorActive()) {
+            val current = detector ?: run {
+                val deadline = SystemClock.elapsedRealtime() + retryDelayMs
+                while (isDetectorActive() && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
+                if (!isDetectorActive()) return
+                retryDelayMs = (retryDelayMs * 2).coerceAtMost(DETECTOR_RELOAD_MAX_DELAY_MS)
+                reloadDetector()
+            } ?: continue
+            detector = null
+            val slot = LatestFrameSlot(current.inputWidth, current.inputHeight)
+            frameSlot = slot
+            val worked = try {
+                runInference(current, slot)
+            } catch (e: Throwable) {
+                AppLog.w("推理线程异常", e)
+                markInferenceFailed(e.message ?: e.javaClass.simpleName)
+                false
+            } finally {
+                if (frameSlot === slot) frameSlot = null
+                quietly { current.close() }
+            }
+            if (worked) retryDelayMs = DETECTOR_RELOAD_MIN_DELAY_MS
+        }
+    }
+
+    /** 重新加载检测器；失败返回 null，状态保持为推理失败。 */
+    private fun reloadDetector(): PersonDetector? {
+        val result = try {
+            detectorLoader()
+        } catch (e: Throwable) {
+            AppLog.w("检测器重新加载异常", e)
+            return null
+        }
+        val detector = result.detector
+        if (detector == null) {
+            AppLog.limited("detector-reload") { "检测器重新加载失败：${result.failureMessage}" }
+            return null
+        }
+        AppLog.i("检测器已重新加载，推理后端：${detector.backend.label}")
+        _state.update { it.copy(detector = DetectorState(DetectorStatus.READY, detector.backend, npuNote = result.npuNote)) }
+        return detector
+    }
+
+    private fun markInferenceFailed(message: String?) {
+        _state.update {
+            it.copy(
+                detector = it.detector.copy(status = DetectorStatus.INFERENCE_FAILED, message = message, inferenceFps = 0f),
+                occupancy = it.occupancy.copy(current = null, detections = emptyList()),
+            )
+        }
+    }
+
+    /** 持续推理直到停止或连续失败；返回本轮是否有过成功的推理。 */
+    private fun runInference(detector: PersonDetector, slot: LatestFrameSlot): Boolean {
+        var worked = false
         var consecutiveFailures = 0
         var windowStart = SystemClock.elapsedRealtime()
         var inferencesInWindow = 0
-        try {
-            while (detectorRunning) {
-                val frame = slot.take(500)
-                val now = SystemClock.elapsedRealtime()
-                if (now - windowStart >= 1_000) {
-                    val fps = inferencesInWindow * 1000f / (now - windowStart)
-                    inferencesInWindow = 0
-                    windowStart = now
-                    _state.update { if (it.detector.inferenceFps == fps) it else it.copy(detector = it.detector.copy(inferenceFps = fps)) }
-                }
-                if (frame == null) continue
-                // 等待过久的帧不再处理，保证结果对应的是近期画面。
-                if (now - frame.frameElapsedMs > tuning.staleFrameMs) continue
-                try {
-                    val detections = detector.detect(frame.rgb, frame.letterbox)
-                    val inferenceMs = SystemClock.elapsedRealtime() - now
-                    inferencesInWindow++
-                    consecutiveFailures = 0
-                    onDetection(DetectionResult(frame.frameEpochMs, detections, inferenceMs, detector.backend))
-                } catch (e: Exception) {
-                    consecutiveFailures++
-                    AppLog.limited("detector-failure") { "推理失败：${e.message}" }
-                    if (consecutiveFailures >= MAX_DETECTOR_FAILURES) {
-                        _state.update {
-                            it.copy(
-                                detector = it.detector.copy(status = DetectorStatus.INFERENCE_FAILED, message = e.message),
-                                occupancy = it.occupancy.copy(current = null, detections = emptyList()),
-                            )
-                        }
-                    }
+        while (isDetectorActive()) {
+            val frame = slot.take(500)
+            val now = SystemClock.elapsedRealtime()
+            if (now - windowStart >= 1_000) {
+                val fps = inferencesInWindow * 1000f / (now - windowStart)
+                inferencesInWindow = 0
+                windowStart = now
+                _state.update { if (it.detector.inferenceFps == fps) it else it.copy(detector = it.detector.copy(inferenceFps = fps)) }
+            }
+            if (frame == null) continue
+            // 等待过久的帧不再处理，保证结果对应的是近期画面。
+            if (now - frame.frameElapsedMs > tuning.staleFrameMs) continue
+            try {
+                val detections = detector.detect(frame.rgb, frame.letterbox)
+                val inferenceMs = SystemClock.elapsedRealtime() - now
+                inferencesInWindow++
+                consecutiveFailures = 0
+                worked = true
+                onDetection(DetectionResult(frame.frameEpochMs, detections, inferenceMs, detector.backend))
+            } catch (e: Exception) {
+                consecutiveFailures++
+                AppLog.limited("detector-failure") { "推理失败：${e.message}" }
+                if (consecutiveFailures >= MAX_DETECTOR_FAILURES) {
+                    markInferenceFailed(e.message)
+                    return worked
                 }
             }
-        } finally {
-            detector.close()
         }
+        return worked
     }
 
     private fun onDetection(result: DetectionResult) {
@@ -479,6 +537,8 @@ class TrackingEngine(
     private companion object {
         const val CAMERA_TEST_TIMEOUT_MS = 25_000L
         const val MAX_DETECTOR_FAILURES = 5
+        const val DETECTOR_RELOAD_MIN_DELAY_MS = 5_000L
+        const val DETECTOR_RELOAD_MAX_DELAY_MS = 60_000L
         const val DISPLAY_WINDOW_SIZE = 5
         const val DISPLAY_WINDOW_MS = 1_500L
         const val LOW_STORAGE_BYTES = 200L * 1024 * 1024
